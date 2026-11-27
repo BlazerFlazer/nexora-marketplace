@@ -1,0 +1,633 @@
+// NEXORA — Living Commerce demo marketplace
+// All monetary values are stored as Decimal(12,2) and computed with decimal.js on the server.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ───────────────────────── Identity & access ─────────────────────────
+
+enum RoleKey {
+  SUPER_ADMIN
+  ADMIN
+  CONTENT_MANAGER
+  SUPPORT_MODERATOR
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  key         RoleKey          @unique
+  name        String
+  description String
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    String           @id @default(cuid())
+  key   String           @unique
+  label String
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  name          String
+  passwordHash  String
+  roleId        String
+  role          Role       @relation(fields: [roleId], references: [id])
+  status        UserStatus @default(ACTIVE)
+  xp            Int        @default(0)
+  locale        String     @default("en")
+  currency      String     @default("USD")
+  theme         String     @default("dark")
+  stickmenOn    Boolean    @default(true)
+  reducedMotion Boolean    @default(false)
+  isSeeded      Boolean    @default(false)
+  lastLoginAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  accounts       Account[]
+  sessions       Session[]
+  carts          Cart[]
+  wishlist       Wishlist?
+  orders         Order[]
+  addresses      DemoAddress[]
+  notifications  Notification[]
+  achievements   UserAchievement[]
+  xpEvents       XPEvent[]
+  recentlyViewed RecentlyViewed[]
+  promoUsages    PromoCodeUsage[]
+  auditLogs      AdminAuditLog[]
+  analytics      AnalyticsEvent[]
+
+  @@index([roleId])
+  @@index([createdAt])
+}
+
+/// External identity providers (reserved; credentials auth is used in the demo).
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String
+  type              String  @default("credentials")
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Opaque server-side sessions. The cookie holds a random token; only its SHA-256 hash is stored.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope     String   @default("customer") // "customer" | "admin"
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int
+  resetAt   DateTime
+}
+
+// ───────────────────────── Catalog ─────────────────────────
+
+enum ProductSource {
+  DUMMYJSON
+  FAKESTORE
+  LOCAL
+  MANUAL
+}
+
+enum ProductStatus {
+  ACTIVE
+  DRAFT
+  ARCHIVED
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String    @default("")
+  accent      String    @default("#8B5CF6")
+  image       String?
+  featured    Boolean   @default(false)
+  sortOrder   Int       @default(0)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Brand {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Product {
+  id               String        @id @default(cuid())
+  slug             String        @unique
+  title            String
+  description      String
+  price            Decimal       @db.Decimal(12, 2)
+  discountPercent  Decimal       @default(0) @db.Decimal(5, 2)
+  /// Denormalized price after discount (what customers pay), kept in sync on every write; used for sorting/filtering.
+  finalPrice       Decimal       @default(0) @db.Decimal(12, 2)
+  rating           Decimal       @default(0) @db.Decimal(3, 2)
+  reviewCount      Int           @default(0)
+  stock            Int           @default(0)
+  sku              String?
+  thumbnail        String
+  status           ProductStatus @default(ACTIVE)
+  visible          Boolean       @default(true)
+  featured         Boolean       @default(false)
+  source           ProductSource @default(MANUAL)
+  externalId       String?
+  /// Field names an administrator has edited; synchronization never overwrites them.
+  overriddenFields String[]      @default([])
+  fingerprint      String?
+  viewCount        Int           @default(0)
+  categoryId       String
+  category         Category      @relation(fields: [categoryId], references: [id])
+  brandId          String?
+  brand            Brand?        @relation(fields: [brandId], references: [id])
+  lastSyncedAt     DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  images         ProductImage[]
+  model3d        ProductModel?
+  specs          ProductSpecification[]
+  reviews        ProductReview[]
+  cartItems      CartItem[]
+  wishlistItems  WishlistItem[]
+  orderItems     OrderItem[]
+  recentlyViewed RecentlyViewed[]
+
+  @@unique([source, externalId])
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([status, visible])
+  @@index([fingerprint])
+  @@index([price])
+  @@index([finalPrice])
+  @@index([rating])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String  @default("")
+  sortOrder Int     @default(0)
+
+  @@index([productId])
+}
+
+/// Optional GLB/GLTF model. `authentic` = false means it's a conceptual presentation, labelled as such.
+model ProductModel {
+  id        String  @id @default(cuid())
+  productId String  @unique
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  authentic Boolean @default(false)
+}
+
+model ProductSpecification {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label     String
+  value     String
+  sortOrder Int     @default(0)
+
+  @@index([productId])
+}
+
+model ProductReview {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  author    String
+  rating    Int
+  comment   String
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+}
+
+// ───────────────────────── Shopping ─────────────────────────
+
+model Cart {
+  id         String     @id @default(cuid())
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestToken String?    @unique
+  promoCode  String?
+  items      CartItem[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([updatedAt])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int
+  createdAt DateTime @default(now())
+
+  @@unique([cartId, productId])
+}
+
+model Wishlist {
+  id     String         @id @default(cuid())
+  userId String         @unique
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items  WishlistItem[]
+}
+
+model WishlistItem {
+  id         String   @id @default(cuid())
+  wishlistId String
+  wishlist   Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([wishlistId, productId])
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED_SIMULATED
+  DELIVERED_SIMULATED
+  CANCELLED
+  REFUNDED_SIMULATED
+}
+
+enum DeliveryMethod {
+  STANDARD
+  EXPRESS
+  PICKUP
+}
+
+enum PaymentMethod {
+  DEMO_CARD
+  DEMO_WALLET
+  DEMO_CASH
+}
+
+model Order {
+  id              String         @id @default(cuid())
+  number          String         @unique
+  idempotencyKey  String         @unique
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestToken      String?
+  status          OrderStatus    @default(CONFIRMED)
+  customerName    String
+  customerEmail   String
+  customerPhone   String
+  addressLine     String
+  city            String
+  country         String
+  postalCode      String
+  deliveryMethod  DeliveryMethod
+  estimatedFrom   DateTime
+  estimatedTo     DateTime
+  subtotal        Decimal        @db.Decimal(12, 2)
+  discountTotal   Decimal        @db.Decimal(12, 2)
+  shippingTotal   Decimal        @db.Decimal(12, 2)
+  total           Decimal        @db.Decimal(12, 2)
+  promoCode       String?
+  isSeeded        Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  items   OrderItem[]
+  history OrderStatusHistory[]
+  payment DemoPayment?
+  promoUsage PromoCodeUsage?
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  title     String
+  thumbnail String
+  unitPrice Decimal @db.Decimal(12, 2)
+  quantity  Int
+  lineTotal Decimal @db.Decimal(12, 2)
+  category  String
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  note      String      @default("")
+  actor     String      @default("system")
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+/// Simulated payment. Never stores card numbers, CVV, banking credentials or tokens.
+model DemoPayment {
+  id        String        @id @default(cuid())
+  orderId   String        @unique
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method    PaymentMethod
+  label     String
+  amount    Decimal       @db.Decimal(12, 2)
+  status    String        @default("SIMULATED_APPROVED")
+  createdAt DateTime      @default(now())
+}
+
+model DemoAddress {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String
+  fullName   String
+  phone      String
+  line       String
+  city       String
+  country    String
+  postalCode String
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+enum PromoType {
+  PERCENT
+  FIXED
+  FREE_SHIPPING
+}
+
+model PromoCode {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  description    String           @default("")
+  type           PromoType
+  value          Decimal          @db.Decimal(12, 2)
+  startsAt       DateTime         @default(now())
+  expiresAt      DateTime?
+  usageLimit     Int?
+  usedCount      Int              @default(0)
+  minOrderAmount Decimal          @default(0) @db.Decimal(12, 2)
+  categorySlugs  String[]         @default([])
+  enabled        Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  usages         PromoCodeUsage[]
+}
+
+model PromoCodeUsage {
+  id          String    @id @default(cuid())
+  promoCodeId String
+  promoCode   PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  orderId     String    @unique
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  amount      Decimal   @db.Decimal(12, 2)
+  createdAt   DateTime  @default(now())
+
+  @@index([promoCodeId])
+}
+
+// ───────────────────────── CMS ─────────────────────────
+
+/// Key/value store for published site configuration (JSON validated with Zod on read & write).
+model SiteConfiguration {
+  key       String   @id
+  value     Json
+  draft     Json?
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}
+
+model HomepageSection {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  label     String
+  visible   Boolean @default(true)
+  sortOrder Int
+}
+
+model Banner {
+  id        String    @id @default(cuid())
+  message   String
+  href      String?
+  tone      String    @default("violet")
+  active    Boolean   @default(true)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+}
+
+model StickmanConfiguration {
+  id                 String   @id @default("default")
+  enabled            Boolean  @default(true)
+  maxActive          Int      @default(3)
+  color              String   @default("#F5F5F7")
+  size               Float    @default(1)
+  speed              Float    @default(1)
+  detectionRadius    Int      @default(150)
+  idleFrequency      Float    @default(0.5)
+  intensity          Float    @default(1)
+  mobileMode         String   @default("tap") // "tap" | "reduced" | "off"
+  cartInteractions   Boolean  @default(true)
+  checkoutInteractions Boolean @default(true)
+  wishlistInteractions Boolean @default(true)
+  loadingInteractions  Boolean @default(true)
+  accessory          String   @default("none") // none | santa | scarf | party | sunglasses
+  updatedAt          DateTime @updatedAt
+}
+
+// ───────────────────────── Engagement ─────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model Achievement {
+  id          String            @id @default(cuid())
+  key         String            @unique
+  name        String
+  description String
+  icon        String
+  xp          Int
+  hidden      Boolean           @default(false)
+  users       UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  unlockedAt    DateTime    @default(now())
+
+  @@unique([userId, achievementId])
+}
+
+model XPEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  /// Uniqueness token so one-off rewards (e.g. "category:beauty") are granted once.
+  ref       String
+  amount    Int
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, ref])
+  @@index([userId])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  type      String   // page_view | product_view | add_to_cart | checkout_start | order_placed | register | search
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessionId String?
+  productId String?
+  category  String?
+  meta      Json?
+  isSeeded  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([type, createdAt])
+  @@index([productId])
+}
+
+model RecentlyViewed {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  viewedAt  DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@index([userId, viewedAt])
+}
+
+// ───────────────────────── Integrations & audit ─────────────────────────
+
+model APIProvider {
+  id              String              @id // "dummyjson" | "fakestore"
+  name            String
+  endpoint        String
+  enabled         Boolean             @default(true)
+  autoSync        Boolean             @default(false)
+  syncIntervalMin Int                 @default(360)
+  status          String              @default("unknown") // up | degraded | down | unknown
+  lastSuccessAt   DateTime?
+  lastAttemptAt   DateTime?
+  importedCount   Int                 @default(0)
+  failedRequests  Int                 @default(0)
+  lastLatencyMs   Int?
+  logs            SynchronizationLog[]
+}
+
+model SynchronizationLog {
+  id         String      @id @default(cuid())
+  providerId String
+  provider   APIProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  trigger    String      // manual | auto | seed
+  status     String      // success | partial | failed
+  created    Int         @default(0)
+  updated    Int         @default(0)
+  skipped    Int         @default(0)
+  duplicates Int         @default(0)
+  message    String      @default("")
+  durationMs Int         @default(0)
+  createdAt  DateTime    @default(now())
+
+  @@index([providerId, createdAt])
+}
+
+model AdminAuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  target    String?
+  meta      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
