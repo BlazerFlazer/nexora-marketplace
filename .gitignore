@@ -48,3 +48,13 @@ next-env.d.ts
 /e2e/.auth
 /screenshots
 /data/*.tmp
+
+.vercel
+.env*
+
+# Cloudflare / OpenNext
+/.open-next
+/.wrangler
+/.wrangler-dry
+.dev.vars*
+!.dev.vars.example

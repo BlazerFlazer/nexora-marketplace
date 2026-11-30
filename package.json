@@ -22,12 +22,20 @@
     "postinstall": "prisma generate",
     "test:db:prepare": "node -e \"process.env.DATABASE_URL=process.env.DIRECT_URL='postgresql://nexora:nexora@localhost:5433/nexora_test';require('child_process').execSync('pnpm exec prisma migrate deploy',{stdio:'inherit',env:process.env})\"",
     "test:e2e:prepare": "node scripts/e2e-db.mjs",
-    "test:all": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e"
+    "test:all": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "wrangler deploy",
+    "cf:deploy:full": "opennextjs-cloudflare build && wrangler deploy",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "telegram:secrets": "node scripts/telegram-secrets.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
+    "@prisma/adapter-pg": "6.19.0",
     "@prisma/client": "6.19.0",
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "^9.4.0",
@@ -38,6 +46,7 @@
     "lucide-react": "^0.548.0",
     "motion": "^12.23.0",
     "next": "16.4.6",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.3.0",
@@ -51,6 +60,7 @@
     "@playwright/test": "^1.56.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.180.0",
@@ -61,7 +71,11 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.20.6",
     "typescript": "5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "^4.169.1"
   },
-  "packageManager": "pnpm@10.34.9"
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  }
 }

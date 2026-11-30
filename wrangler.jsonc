@@ -1,0 +1,51 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "nexora",
+	// Custom entry: wraps the OpenNext worker and adds the Cron Trigger handler.
+	"main": "cloudflare/worker.ts",
+	"compatibility_date": "2026-11-27",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference used by OpenNext; must match the worker name.
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "nexora"
+		}
+	],
+	"images": {
+		// Next.js image optimization via Cloudflare Images (https://opennext.js.org/cloudflare/howtos/image)
+		"binding": "IMAGES"
+	},
+	"hyperdrive": [
+		{
+			// Neon PostgreSQL via Hyperdrive (query caching disabled: carts/orders need read-your-writes).
+			"binding": "HYPERDRIVE",
+			"id": "f795ca5cb7fb4cd7afaf745a847015e9",
+			// Used by `wrangler dev` / `next dev` only. Override with CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE.
+			"localConnectionString": "postgresql://nexora:nexora@localhost:5433/nexora"
+		}
+	],
+	"triggers": {
+		// Hourly: catalog sync for providers whose interval elapsed + housekeeping. Free plan allows 5 crons.
+		"crons": ["17 * * * *"]
+	},
+	"vars": {
+		"DEMO_MODE": "true",
+		"ADMIN_EMAIL": "admin@nexora.demo",
+		"PRODUCT_API_URL": "https://dummyjson.com/products",
+		"SECONDARY_PRODUCT_API_URL": "https://fakestoreapi.com/products",
+		// Public base URL (Mini App URL, webhook URL, metadata). Set to the custom domain once attached.
+		"AUTH_URL": "https://nexora.oabdulazizov11.workers.dev",
+		// Bot username without @ — filled in after BotFather registration. Not a secret.
+		"TELEGRAM_BOT_USERNAME": ""
+	},
+	// Secrets (never in this file): AUTH_SECRET, CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1
+	}
+}

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { headers } from "next/headers";
+import { cookies } from "next/headers";
 import { db } from "../db";
 import { getAdmin } from "../auth/session";
 import { can } from "../auth/permissions";
@@ -16,13 +16,16 @@ import {
   type Rates,
   type StickmanSettings,
 } from "./schema";
+import type { TelegramConfig } from "../telegram/config";
 
-type ConfigMap = { branding: Branding; homepage: HomepageConfig; footer: FooterConfig; rates: Rates };
+type ConfigMap = { branding: Branding; homepage: HomepageConfig; footer: FooterConfig; rates: Rates; telegram: TelegramConfig };
 
-/** True only for `?preview=draft` requests made by staff with content.manage. */
+export const PREVIEW_COOKIE = "nx_preview";
+
+/** True only when a staff member with content.manage has switched on draft preview for this browser. */
 const isDraftPreview = cache(async () => {
   try {
-    if ((await headers()).get("x-nx-preview") !== "1") return false;
+    if ((await cookies()).get(PREVIEW_COOKIE)?.value !== "1") return false;
     const admin = await getAdmin();
     return !!admin && can(admin.role, "content.manage");
   } catch {

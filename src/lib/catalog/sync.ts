@@ -41,24 +41,49 @@ export async function ensureCategories(db: PrismaClient) {
   }
 }
 
-async function brandId(db: PrismaClient | Prisma.TransactionClient, name: string | null): Promise<string | null> {
-  if (!name) return null;
-  const slug = slugify(name);
-  if (!slug) return null;
-  const b = await db.brand.upsert({ where: { slug }, create: { slug, name }, update: {} });
-  return b.id;
-}
-
+/**
+ * Imports normalized products with a batched diff: existing rows for the source (with their images,
+ * specs and override locks) are loaded in one query, and only products whose provider data actually
+ * changed are written. A no-change sync costs a handful of queries — important on Workers, where
+ * each database query is a subrequest.
+ */
 export async function importProducts(
   db: PrismaClient,
   products: NormalizedProduct[],
-): Promise<Pick<SyncResult, "created" | "updated" | "skipped" | "duplicates">> {
+): Promise<Pick<SyncResult, "created" | "updated" | "skipped" | "duplicates"> & { unchanged: number }> {
   await ensureCategories(db);
-  const categories = new Map((await db.category.findMany()).map((c) => [c.slug, c.id]));
-  let created = 0,
-    updated = 0,
-    skipped = 0,
-    duplicates = 0;
+  const categories = new Map((await db.category.findMany({ select: { id: true, slug: true } })).map((c) => [c.slug, c.id]));
+  const brands = new Map((await db.brand.findMany({ select: { id: true, slug: true } })).map((b) => [b.slug, b.id]));
+  const sources = [...new Set(products.map((p) => p.source))];
+  const existingRows = await db.product.findMany({
+    where: { source: { in: sources } },
+    select: {
+      id: true, source: true, externalId: true, overriddenFields: true, title: true, description: true, price: true, discountPercent: true,
+      rating: true, reviewCount: true, stock: true, thumbnail: true, categoryId: true, brandId: true, fingerprint: true,
+      images: { select: { url: true }, orderBy: { sortOrder: "asc" } },
+      specs: { select: { label: true, value: true }, orderBy: { sortOrder: "asc" } },
+    },
+  });
+  const existingByKey = new Map(existingRows.map((r) => [`${r.source}:${r.externalId}`, r]));
+  const foreignFingerprints = new Map<string, Set<string>>(); // fingerprint -> sources holding it
+  for (const r of await db.product.findMany({ where: { fingerprint: { not: null } }, select: { fingerprint: true, source: true } })) {
+    if (!foreignFingerprints.has(r.fingerprint!)) foreignFingerprints.set(r.fingerprint!, new Set());
+    foreignFingerprints.get(r.fingerprint!)!.add(r.source);
+  }
+  const takenSlugs = new Set((await db.product.findMany({ select: { slug: true } })).map((r) => r.slug));
+
+  const resolveBrand = async (name: string | null): Promise<string | null> => {
+    if (!name) return null;
+    const slug = slugify(name);
+    if (!slug) return null;
+    const hit = brands.get(slug);
+    if (hit) return hit;
+    const b = await db.brand.upsert({ where: { slug }, create: { slug, name }, update: {} });
+    brands.set(slug, b.id);
+    return b.id;
+  };
+
+  let created = 0, updated = 0, skipped = 0, duplicates = 0, unchanged = 0;
 
   for (const p of products) {
     const categoryId = categories.get(p.categorySlug);
@@ -67,81 +92,76 @@ export async function importProducts(
       continue;
     }
     const fp = fingerprint(p.title, p.brand);
-    const existing = await db.product.findUnique({
-      where: { source_externalId: { source: p.source, externalId: p.externalId } },
-      select: { id: true, overriddenFields: true },
-    });
+    const existing = existingByKey.get(`${p.source}:${p.externalId}`);
 
     if (!existing) {
-      const dup = await db.product.findFirst({ where: { fingerprint: fp, NOT: { source: p.source } }, select: { id: true } });
-      if (dup) {
+      const holders = foreignFingerprints.get(fp);
+      if (holders && [...holders].some((s) => s !== p.source)) {
         duplicates++;
         continue;
       }
-      const bId = await brandId(db, p.brand);
+      const bId = await resolveBrand(p.brand);
       let slug = p.slug;
-      if (await db.product.findUnique({ where: { slug }, select: { id: true } })) slug = `${slug}-${Date.now().toString(36)}`;
+      if (takenSlugs.has(slug)) slug = `${slug}-${Date.now().toString(36)}`;
+      takenSlugs.add(slug);
       await db.product.create({
         data: {
-          slug,
-          title: p.title,
-          description: p.description,
-          price: p.price,
-          discountPercent: p.discountPercent,
-          rating: p.rating,
-          reviewCount: p.reviewCount,
-          stock: p.stock,
-          sku: p.sku,
-          thumbnail: p.thumbnail,
-          source: p.source,
-          externalId: p.externalId,
-          fingerprint: fp,
-          categoryId,
-          brandId: bId,
-          lastSyncedAt: new Date(),
+          slug, title: p.title, description: p.description, price: p.price, discountPercent: p.discountPercent, rating: p.rating,
+          reviewCount: p.reviewCount, stock: p.stock, sku: p.sku, thumbnail: p.thumbnail, source: p.source, externalId: p.externalId,
+          fingerprint: fp, categoryId, brandId: bId, lastSyncedAt: new Date(),
           images: { create: p.images.slice(0, 8).map((url, i) => ({ url, alt: `${p.title} — view ${i + 1}`, sortOrder: i })) },
           specs: { create: p.specs.map((s, i) => ({ ...s, sortOrder: i })) },
-          reviews: {
-            create: p.reviews.map((r) => ({ author: r.author, rating: r.rating, comment: r.comment, createdAt: new Date(r.date) })),
-          },
+          reviews: { create: p.reviews.map((r) => ({ author: r.author, rating: r.rating, comment: r.comment, createdAt: new Date(r.date) })) },
         },
       });
+      if (!foreignFingerprints.has(fp)) foreignFingerprints.set(fp, new Set());
+      foreignFingerprints.get(fp)!.add(p.source);
       created++;
       continue;
     }
 
     const locked = new Set(existing.overriddenFields);
-    const data: Prisma.ProductUncheckedUpdateInput = {
-      rating: p.rating,
-      reviewCount: p.reviewCount,
-      lastSyncedAt: new Date(),
-      fingerprint: fp,
+    const data: Prisma.ProductUncheckedUpdateInput = {};
+    const set = <K extends keyof Prisma.ProductUncheckedUpdateInput>(k: K, v: Prisma.ProductUncheckedUpdateInput[K], differs: boolean) => {
+      if (differs) data[k] = v;
     };
-    if (!locked.has("title")) data.title = p.title;
-    if (!locked.has("description")) data.description = p.description;
-    if (!locked.has("price")) data.price = p.price;
-    if (!locked.has("discountPercent")) data.discountPercent = p.discountPercent;
-    if (!locked.has("stock")) data.stock = p.stock;
-    if (!locked.has("thumbnail")) data.thumbnail = p.thumbnail;
-    if (!locked.has("categoryId")) data.categoryId = categoryId;
-    if (!locked.has("brandId")) data.brandId = await brandId(db, p.brand);
+    set("rating", p.rating, Number(existing.rating) !== p.rating);
+    set("reviewCount", p.reviewCount, existing.reviewCount !== p.reviewCount);
+    set("fingerprint", fp, existing.fingerprint !== fp);
+    if (!locked.has("title")) set("title", p.title, existing.title !== p.title);
+    if (!locked.has("description")) set("description", p.description, existing.description !== p.description);
+    if (!locked.has("price")) set("price", p.price, Number(existing.price) !== p.price);
+    if (!locked.has("discountPercent")) set("discountPercent", p.discountPercent, Number(existing.discountPercent) !== p.discountPercent);
+    if (!locked.has("stock")) set("stock", p.stock, existing.stock !== p.stock);
+    if (!locked.has("thumbnail")) set("thumbnail", p.thumbnail, existing.thumbnail !== p.thumbnail);
+    if (!locked.has("categoryId")) set("categoryId", categoryId, existing.categoryId !== categoryId);
+    if (!locked.has("brandId")) {
+      const bId = await resolveBrand(p.brand);
+      set("brandId", bId, existing.brandId !== bId);
+    }
+    const newImages = p.images.slice(0, 8);
+    const imagesChanged = !locked.has("images") && JSON.stringify(existing.images.map((i) => i.url)) !== JSON.stringify(newImages);
+    const specsChanged = !locked.has("specs") && JSON.stringify(existing.specs.map((s) => [s.label, s.value])) !== JSON.stringify(p.specs.map((s) => [s.label, s.value]));
 
+    if (Object.keys(data).length === 0 && !imagesChanged && !specsChanged) {
+      unchanged++;
+      continue;
+    }
+    data.lastSyncedAt = new Date();
     await db.$transaction(async (tx) => {
       await tx.product.update({ where: { id: existing.id }, data });
-      if (!locked.has("images")) {
+      if (imagesChanged) {
         await tx.productImage.deleteMany({ where: { productId: existing.id } });
-        await tx.productImage.createMany({
-          data: p.images.slice(0, 8).map((url, i) => ({ productId: existing.id, url, alt: `${p.title} — view ${i + 1}`, sortOrder: i })),
-        });
+        await tx.productImage.createMany({ data: newImages.map((url, i) => ({ productId: existing.id, url, alt: `${p.title} — view ${i + 1}`, sortOrder: i })) });
       }
-      if (!locked.has("specs")) {
+      if (specsChanged) {
         await tx.productSpecification.deleteMany({ where: { productId: existing.id } });
         await tx.productSpecification.createMany({ data: p.specs.map((s, i) => ({ productId: existing.id, ...s, sortOrder: i })) });
       }
     });
     updated++;
   }
-  return { created, updated, skipped, duplicates };
+  return { created, updated, skipped, duplicates, unchanged };
 }
 
 export async function ensureProviders(db: PrismaClient) {
@@ -181,7 +201,7 @@ export async function syncProvider(
       ...counts,
       skipped: counts.skipped + rejected,
       status,
-      message: `${products.length} valid, ${rejected} rejected by validation`,
+      message: `${products.length} valid, ${rejected} rejected by validation, ${counts.unchanged} unchanged`,
       durationMs: Date.now() - started,
     };
     const importedCount = await db.product.count({ where: { source: id === "dummyjson" ? "DUMMYJSON" : "FAKESTORE" } });
