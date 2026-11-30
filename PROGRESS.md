@@ -54,3 +54,31 @@ Last updated: 2026-11-27.
   frame-rate on very weak GPUs relies on the adaptive DPR and the low-power fallback rather than measured profiling.
 - Deployment to Vercel/Neon is prepared and documented but was not performed from this environment (needs your
   accounts and secrets).
+
+---
+
+# Telegram Mini App + Cloudflare + GitHub (started 2026-11-30)
+
+| Phase | Status | Notes |
+| --- | --- | --- |
+| 1 Inspect project | Done | Next 16.4 / Prisma 6.19 / Neon; Vercel deploy live; GitHub (BlazerFlazer) and Wrangler (OAuth) authenticated |
+| 2 Architecture audit | Done | OpenNext 1.20 supports Next ≥16.4.5; Prisma → pg adapter + Hyperdrive; proxy.ts removed; Workers Free = 10 ms CPU (SSR may need Paid) |
+| 3 Mini App | Done | `/tg`: home, catalog, worlds, saved, cart, checkout, profile, order tracking; official SDK; MainButton/BackButton/haptics/safe areas/deep links/share; browser fallback |
+| 4 Telegram auth | Done | Raw initData only, official HMAC verification, auth_date ≤ 24 h, link/merge (no duplicates), SameSite=None+Partitioned session |
+| 5 Bot + webhook | Done | 9 commands, secret_token, Zod validation, idempotent by update_id, consent (/start) required to message |
+| 6 Marketplace link | Done | Shared API/DB; order confirmation + status messages; admin alerts (orders, users, cancellations, errors, sync failures) |
+| 7 Control Center | Done | `/admin/telegram` + `/admin/health`; self-only test alerts; no bulk messaging |
+| 8 Workers + Postgres | Done (config) | `wrangler.jsonc`, custom worker with Cron Trigger, Hyperdrive `nexora-db` created |
+| 9 GitHub | Done | Private repo BlazerFlazer/nexora-marketplace; main + feat branch pushed; PR #1 |
+| 10 CI/CD | Done | `.github/workflows/ci.yml`; `production` environment (main only); DATABASE_URL secret + CLOUDFLARE_ACCOUNT_ID variable set |
+| 11 Tests | Done | vitest 61/61; Playwright Telegram 4/4; typecheck + lint clean |
+| 12 Deploy to Cloudflare | Pending | Local OpenNext build blocked on Windows (symlink EPERM, no Developer Mode/WSL; disk nearly full). Build runs in CI on Linux |
+| 13 Verify production | Pending | After deploy |
+| 14 Guides | Done | docs/DEPLOYMENT.md, docs/TELEGRAM_SETUP.md, CONTRIBUTING.md, .env.example |
+
+## Needs from the owner
+
+- `TELEGRAM_BOT_TOKEN` (BotFather) → `pnpm telegram:secrets`, and `TELEGRAM_BOT_USERNAME` in `wrangler.jsonc`.
+- `CLOUDFLARE_API_TOKEN` as a GitHub `production` secret for automatic deploys from `main`.
+- Optional: custom domain on Cloudflare (Workers → Domains), then update `AUTH_URL`.
+- Consider Workers Paid if server-rendered pages hit the 10 ms CPU limit (error 1102).
