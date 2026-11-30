@@ -8,9 +8,25 @@ carry parcels to the cart and celebrate your checkout.
 > bank credentials anywhere in the app. Product data is sample data from public APIs (DummyJSON, Fake Store API), not a
 > verified merchant inventory. Demo mode is enforced in code and cannot be switched off from the admin panel.
 
+## One marketplace, three interfaces
+
+| Interface | URL | Notes |
+| --- | --- | --- |
+| Web marketplace | `/` | Full desktop + mobile web store |
+| Telegram Mini App | `/tg` (launched from the bot) | Mobile-first UI, verified Telegram sign-in, native MainButton/BackButton/haptics |
+| Administration | `/admin` | Includes the **Telegram Control Center** (`/admin/telegram`) and **System health** (`/admin/health`) |
+| Telegram bot | webhook `/api/telegram/webhook` | `/start /shop /catalog /cart /orders /profile /help /support /about`, order notifications |
+
+All three share one PostgreSQL database (Neon), one catalog, one account system and the same server-side business
+logic: a cart filled in Telegram is the cart on the website, and a demo order placed in the Mini App appears in the
+web account and the admin panel.
+
+Hosting: **Cloudflare Workers** via OpenNext, Neon through **Hyperdrive**, hourly **Cron Trigger**, CI/CD with
+**GitHub Actions**. See `docs/DEPLOYMENT.md` and `docs/TELEGRAM_SETUP.md`.
+
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript (strict) · Tailwind CSS 4 · Three.js / React Three Fiber /
+Next.js 16 (App Router, Turbopack) on Cloudflare Workers (OpenNext) · Hyperdrive · Telegram Mini Apps SDK + Bot API (webhook) · React 19 · TypeScript (strict) · Tailwind CSS 4 · Three.js / React Three Fiber /
 Drei · GSAP + ScrollTrigger · Motion · Lenis · Zustand · TanStack Query · PostgreSQL + Prisma 6 · Zod · Recharts ·
 Lucide · Sonner · Vitest · Playwright · pnpm.
 
@@ -33,7 +49,7 @@ On Windows PowerShell with script execution disabled, call `pnpm.cmd` instead of
 
 | Who | How |
 | --- | --- |
-| Super Admin | `/admin/login` — email from `ADMIN_EMAIL` (default `admin@nexora.demo`), password from `ADMIN_INITIAL_PASSWORD`. For local demonstration only the documented password `Nexora!Control2026#X7` may be used; the seed **refuses** it when `NODE_ENV=production`. The password is hashed (scrypt) before it is stored and never reaches frontend code. |
+| Super Admin | `/admin/login` — email from `ADMIN_EMAIL` (default `admin@nexora.demo`), password from `ADMIN_INITIAL_PASSWORD`. For local demonstration only, the development password from the project brief may be used (it is not stored in this repository); the seed **refuses** it when `NODE_ENV=production`. The password is hashed (scrypt) before it is stored and never reaches frontend code. |
 | Customer | Register at `/register`, or shop as a guest. |
 
 ### Seeded promo codes
@@ -57,7 +73,7 @@ On Windows PowerShell with script execution disabled, call `pnpm.cmd` instead of
 Test databases: `nexora_test` (integration, wiped by the tests) and `nexora_e2e` (created and seeded by
 `test:e2e:prepare`). Development data in `nexora` is never touched by tests.
 
-## Deploying to Vercel + Neon
+## Legacy: deploying to Vercel + Neon (Cloudflare Workers is now primary — see docs/DEPLOYMENT.md)
 
 1. **Neon**: create a project and database. Copy the *pooled* connection string into `DATABASE_URL` (append
    `?sslmode=require&pgbouncer=true&connection_limit=1`) and the *direct* string into `DIRECT_URL`
@@ -111,4 +127,5 @@ the store is never empty; the next successful sync updates those rows in place.
   matrix).
 - **i18n**: English, Russian, Uzbek UI; USD/UZS/EUR display at configurable demo rates (labelled as such).
 
-See `docs/ARCHITECTURE.md` for structure and key decisions, and `PROGRESS.md` for phase status and known limits.
+See `docs/ARCHITECTURE.md` for structure and key decisions, `docs/DEPLOYMENT.md` for Cloudflare/Neon/CI,
+`docs/TELEGRAM_SETUP.md` for BotFather, `CONTRIBUTING.md` for the workflow, and `PROGRESS.md` for phase status.

@@ -10,9 +10,9 @@ import { parsePrefs, serializePrefs } from "@/lib/prefs";
 
 describe("password hashing", () => {
   it("hashes with scrypt and verifies", async () => {
-    const h = await hashPassword("Nexora!Control2026#X7");
+    const h = await hashPassword("Correct-Horse-Battery-9!");
     expect(h.startsWith("scrypt$")).toBe(true);
-    expect(await verifyPassword("Nexora!Control2026#X7", h)).toBe(true);
+    expect(await verifyPassword("Correct-Horse-Battery-9!", h)).toBe(true);
     expect(await verifyPassword("wrong", h)).toBe(false);
     expect(await hashPassword("same")).not.toBe(await hashPassword("same")); // salted
   });

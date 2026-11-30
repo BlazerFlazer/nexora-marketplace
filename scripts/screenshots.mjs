@@ -45,7 +45,7 @@ for (const [label, ctxOpts] of [["desktop", { viewport: { width: 1440, height: 9
 
 // admin
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, extraHTTPHeaders: { origin: base } });
-await ctx.request.post(`${base}/api/admin/auth/login`, { data: { email: "admin@nexora.demo", password: process.env.ADMIN_INITIAL_PASSWORD ?? "Nexora!Control2026#X7" } });
+await ctx.request.post(`${base}/api/admin/auth/login`, { data: { email: "admin@nexora.demo", password: process.env.ADMIN_INITIAL_PASSWORD ?? "" } });
 const page = await ctx.newPage();
 for (const [name, path] of [["admin-dashboard", "/admin"], ["admin-products", "/admin/products"], ["admin-orders", "/admin/orders"], ["admin-stickmen", "/admin/stickmen"], ["admin-homepage", "/admin/homepage"], ["admin-integrations", "/admin/integrations"]]) {
   await page.goto(base + path, { waitUntil: "networkidle" });
