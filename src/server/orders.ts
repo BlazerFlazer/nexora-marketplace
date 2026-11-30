@@ -10,28 +10,10 @@ import type { SessionUser } from "@/lib/auth/session";
 import { awardXp } from "./xp";
 import { track } from "./analytics";
 
-export const STATUS_LABELS: Record<OrderStatus, string> = {
-  PENDING: "Pending",
-  CONFIRMED: "Confirmed",
-  PROCESSING: "Processing",
-  PACKED: "Packed",
-  SHIPPED_SIMULATED: "Shipped — Simulated",
-  DELIVERED_SIMULATED: "Delivered — Simulated",
-  CANCELLED: "Cancelled",
-  REFUNDED_SIMULATED: "Refunded — Simulated",
-};
-
-/** Allowed transitions for the admin status workflow. */
-export const STATUS_FLOW: Record<OrderStatus, OrderStatus[]> = {
-  PENDING: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["PACKED", "CANCELLED"],
-  PACKED: ["SHIPPED_SIMULATED", "CANCELLED"],
-  SHIPPED_SIMULATED: ["DELIVERED_SIMULATED"],
-  DELIVERED_SIMULATED: ["REFUNDED_SIMULATED"],
-  CANCELLED: [],
-  REFUNDED_SIMULATED: [],
-};
+export { STATUS_LABELS, STATUS_FLOW } from "./orders-labels";
+import { STATUS_LABELS, STATUS_FLOW } from "./orders-labels";
+import { runInBackground } from "./background";
+import { notifyOrderPlaced, notifyOrderStatus } from "./telegram";
 
 const PAYMENT_LABEL = {
   DEMO_CARD: "NEXORA Demo Card •••• 0000",
@@ -161,6 +143,7 @@ export async function placeOrder(input: CheckoutInput, user: SessionUser | null,
       await awardXp(user.id, "first_order", "first", 150);
       await awardXp(user.id, "order", order.id, 40);
     }
+    runInBackground("telegram:order-placed", () => notifyOrderPlaced(order.id));
     return { id: order.id, number: order.number, duplicate: false };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
@@ -190,6 +173,7 @@ export async function changeOrderStatus(orderId: string, to: OrderStatus, actor:
       });
     }
   });
+  runInBackground("telegram:order-status", () => notifyOrderStatus(orderId, to, note || defaultNote(to)));
 }
 
 function defaultNote(s: OrderStatus): string {

@@ -7,6 +7,9 @@ import { rateLimit } from "@/lib/security";
 import { mergeGuestCart } from "@/server/cart";
 import { track } from "@/server/analytics";
 import { getPrefs } from "@/lib/prefs.server";
+import { runInBackground } from "@/server/background";
+import { notifyAdmins } from "@/server/telegram";
+import { esc } from "@/lib/telegram/bot-api";
 
 export const POST = route(async (req) => {
   await rateLimit(`register:${await clientIp()}`, 10, 60 * 60_000);
@@ -36,5 +39,6 @@ export const POST = route(async (req) => {
   await createSession(user.id, "customer");
   await mergeGuestCart(user.id);
   await track({ type: "register", userId: user.id });
+  runInBackground("telegram:new-user", () => notifyAdmins("newUser", `👤 New web customer: <b>${esc(user.name)}</b>`));
   return { ok: true, user: { id: user.id, name: user.name } };
 });

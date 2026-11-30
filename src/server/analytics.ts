@@ -10,7 +10,8 @@ export type EventType =
   | "register"
   | "search"
   | "wishlist_add"
-  | "compare";
+  | "compare"
+  | "tg_launch";
 
 export async function track(e: { type: EventType; userId?: string | null; productId?: string; category?: string; sessionId?: string; meta?: object }) {
   try {

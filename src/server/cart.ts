@@ -5,7 +5,7 @@ import { getGuestToken, getUser } from "@/lib/auth/session";
 import { quote, MAX_LINE_QUANTITY, type DeliveryMethod, type PromoRule } from "@/lib/pricing";
 import { HttpError } from "@/lib/api";
 
-const cartInclude = {
+export const cartInclude = {
   items: {
     orderBy: { createdAt: "asc" },
     include: {

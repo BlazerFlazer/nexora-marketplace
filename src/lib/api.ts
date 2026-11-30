@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { AuthError } from "./auth/session";
+import { runInBackground } from "@/server/background";
 
 export class HttpError extends Error {
   constructor(
@@ -48,7 +49,14 @@ export function route<C = unknown>(fn: Handler<C>) {
           { error: "Validation failed", issues: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
           { status: 422 },
         );
-      console.error("[api]", e);
+      const message = e instanceof Error ? e.message : String(e);
+      const path = req.nextUrl.pathname;
+            // waitUntil must be registered synchronously, before the response is returned.
+      runInBackground("error-report", async () => {
+        const [{ recordEvent }, { notifyAdmins }] = await Promise.all([import("@/server/system"), import("@/server/telegram")]);
+        await recordEvent("error", "api", `${req.method} ${path} failed`, { error: message.slice(0, 300) });
+        await notifyAdmins("errors", `⚠️ Server error on <code>${req.method} ${path}</code>`);
+      });
       return NextResponse.json({ error: "Unexpected server error" }, { status: 500 });
     }
   };
