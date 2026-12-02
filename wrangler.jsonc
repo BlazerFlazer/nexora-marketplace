@@ -3,6 +3,8 @@
 	"name": "nexora",
 	// Custom entry: wraps the OpenNext worker and adds the Cron Trigger handler.
 	"main": "cloudflare/worker.ts",
+	"workers_dev": true,
+	"preview_urls": false,
 	"compatibility_date": "2026-11-27",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 	"assets": {
@@ -41,7 +43,7 @@
 		// Public base URL (Mini App URL, webhook URL, metadata). Set to the custom domain once attached.
 		"AUTH_URL": "https://nexora.oabdulazizov11.workers.dev",
 		// Bot username without @ — filled in after BotFather registration. Not a secret.
-		"TELEGRAM_BOT_USERNAME": ""
+		"TELEGRAM_BOT_USERNAME": "nexoraplacebot"
 	},
 	// Secrets (never in this file): AUTH_SECRET, CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
 	"observability": {

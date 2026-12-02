@@ -1,0 +1,11 @@
+.open-next
+.wrangler
+.wrangler-dry
+.next
+node_modules
+test-results
+playwright-report
+screenshots
+.env*
+!.env.example
+.dev.vars*

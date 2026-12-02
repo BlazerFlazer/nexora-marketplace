@@ -72,13 +72,13 @@ Last updated: 2026-11-27.
 | 9 GitHub | Done | Private repo BlazerFlazer/nexora-marketplace; main + feat branch pushed; PR #1 |
 | 10 CI/CD | Done | `.github/workflows/ci.yml`; `production` environment (main only); DATABASE_URL secret + CLOUDFLARE_ACCOUNT_ID variable set |
 | 11 Tests | Done | vitest 61/61; Playwright Telegram 4/4; typecheck + lint clean |
-| 12 Deploy to Cloudflare | Pending | Local OpenNext build blocked on Windows (symlink EPERM, no Developer Mode/WSL; disk nearly full). Build runs in CI on Linux |
-| 13 Verify production | Pending | After deploy |
+| 12 Deploy to Cloudflare | Done | https://nexora.oabdulazizov11.workers.dev — CI (Linux) build artifact deployed with Wrangler; secrets AUTH_SECRET, CRON_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET set; Telegram migration applied to Neon |
+| 13 Verify production | Done | /api/health 200 (Hyperdrive → Neon ~200 ms); /, /tg, /marketplace 200; bot @nexoraplacebot: setWebhook, commands, menu button, descriptions applied; webhook GET reports token + secret configured |
 | 14 Guides | Done | docs/DEPLOYMENT.md, docs/TELEGRAM_SETUP.md, CONTRIBUTING.md, .env.example |
 
 ## Needs from the owner
 
-- `TELEGRAM_BOT_TOKEN` (BotFather) → `pnpm telegram:secrets`, and `TELEGRAM_BOT_USERNAME` in `wrangler.jsonc`.
-- `CLOUDFLARE_API_TOKEN` as a GitHub `production` secret for automatic deploys from `main`.
-- Optional: custom domain on Cloudflare (Workers → Domains), then update `AUTH_URL`.
-- Consider Workers Paid if server-rendered pages hit the 10 ms CPU limit (error 1102).
+- `CLOUDFLARE_API_TOKEN` as a GitHub `production` secret so merges to `main` deploy automatically (until then: download the CI `open-next` artifact and `wrangler deploy`; the artifact has CI absolute paths that must be rewritten to the local checkout first).
+- Send `/start` to @nexoraplacebot, and link your admin Telegram in `/admin/telegram` to receive admin alerts.
+- Optional: custom domain on Cloudflare, then update `AUTH_URL` and re-apply the webhook.
+- Consider Workers Paid if pages hit the 10 ms CPU limit (error 1102).
