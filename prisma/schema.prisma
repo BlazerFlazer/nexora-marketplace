@@ -2,7 +2,9 @@
 // All monetary values are stored as Decimal(12,2) and computed with decimal.js on the server.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Driver adapters: @prisma/adapter-pg over Cloudflare Hyperdrive on Workers, pg pool in Node.
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -67,6 +69,16 @@ model User {
   reducedMotion Boolean    @default(false)
   isSeeded      Boolean    @default(false)
   lastLoginAt   DateTime?
+  /// Verified Telegram identity (from validated Mini App initData or a verified bot update).
+  telegramId        BigInt?   @unique
+  telegramUsername  String?
+  telegramPhotoUrl  String?
+  /// Private chat id; only set after the user pressed /start (explicit consent to receive messages).
+  telegramChatId    BigInt?
+  telegramStartedAt DateTime?
+  telegramNotify    Boolean   @default(true)
+  /// Staff only: receive admin notifications in their linked Telegram chat.
+  adminNotify       Boolean   @default(false)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -83,6 +95,8 @@ model User {
   promoUsages    PromoCodeUsage[]
   auditLogs      AdminAuditLog[]
   analytics      AnalyticsEvent[]
+  telegramMessages TelegramMessage[]
+  linkCodes      TelegramLinkCode[]
 
   @@index([roleId])
   @@index([createdAt])
@@ -630,4 +644,60 @@ model AdminAuditLog {
 
   @@index([createdAt])
   @@index([actorId])
+}
+
+// ───────────────────────── Telegram ─────────────────────────
+
+/// Every processed webhook update_id. The unique key makes Telegram's retries idempotent.
+model TelegramUpdate {
+  updateId    BigInt   @id
+  kind        String
+  fromId      BigInt?
+  status      String   @default("processed") // processed | ignored | failed
+  error       String?
+  receivedAt  DateTime @default(now())
+
+  @@index([receivedAt])
+}
+
+/// Outbound bot messages (delivery statistics + dedupe of notifications).
+model TelegramMessage {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  chatId    BigInt
+  kind      String   // welcome | command | order_confirmation | order_status | admin_alert | test
+  dedupeKey String?  @unique
+  status    String   // sent | failed | skipped
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([kind, status])
+}
+
+/// One-time codes linking a Telegram chat to an existing account (web account or staff member).
+model TelegramLinkCode {
+  code      String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String   // account | admin
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Structured system events for the health dashboard (errors, sync failures, cron runs).
+model SystemEvent {
+  id        String   @id @default(cuid())
+  level     String   // info | warn | error
+  source    String   // api | cron | sync | telegram | auth
+  message   String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([level, createdAt])
 }

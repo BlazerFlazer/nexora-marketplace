@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
-export const ADMIN = { email: process.env.ADMIN_EMAIL ?? "admin@nexora.demo", password: process.env.ADMIN_INITIAL_PASSWORD ?? "Nexora!Control2026#X7" };
+export const ADMIN = { email: process.env.ADMIN_EMAIL ?? "admin@nexora.demo", password: process.env.ADMIN_INITIAL_PASSWORD ?? "" };
 
 export function uniqueEmail(tag: string) {
   return `e2e-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;

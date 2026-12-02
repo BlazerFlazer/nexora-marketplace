@@ -29,7 +29,12 @@ export interface SessionUser {
 
 const secure = () => process.env.NODE_ENV === "production";
 
-export async function createSession(userId: string, scope: Scope): Promise<void> {
+/**
+ * @param opts.crossSite Telegram Mini App sessions: Telegram Web/Desktop embed the app in a third-party
+ *   iframe, so the cookie must be SameSite=None; Secure; Partitioned (CHIPS). CSRF protection for these
+ *   sessions comes from the mandatory same-origin check on every mutation (see lib/api.ts).
+ */
+export async function createSession(userId: string, scope: Scope, opts: { crossSite?: boolean } = {}): Promise<void> {
   const token = randomToken();
   const ttl = scope === "admin" ? ADMIN_TTL_MS : CUSTOMER_TTL_MS;
   const expiresAt = new Date(Date.now() + ttl);
@@ -37,8 +42,9 @@ export async function createSession(userId: string, scope: Scope): Promise<void>
   await db.session.create({ data: { tokenHash: sha256(token), userId, scope, expiresAt, userAgent: ua } });
   (await cookies()).set(scope === "admin" ? ADMIN_COOKIE : CUSTOMER_COOKIE, token, {
     httpOnly: true,
-    sameSite: "lax",
-    secure: secure(),
+    sameSite: opts.crossSite ? "none" : "lax",
+    secure: opts.crossSite ? true : secure(),
+    partitioned: opts.crossSite ? true : undefined,
     path: "/",
     expires: expiresAt,
   });
@@ -137,5 +143,6 @@ export async function getGuestToken(create = false): Promise<string | null> {
 
 export async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
+  // Cloudflare sets cf-connecting-ip (not client-controllable behind Cloudflare); x-forwarded-for elsewhere.
+  return h.get("cf-connecting-ip") || h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
 }

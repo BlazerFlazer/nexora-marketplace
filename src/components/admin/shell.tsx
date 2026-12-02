@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
   Activity, BarChart3, Boxes, Tags, Award, Users, ShoppingCart, Percent, Palette, LayoutTemplate, PersonStanding, PlugZap, Trophy, ScrollText,
-  Settings, LogOut, Menu, X, ExternalLink, ShieldCheck,
+  Settings, LogOut, Menu, X, ExternalLink, ShieldCheck, Send, HeartPulse,
 } from "lucide-react";
 import type { Permission, RoleKey } from "@/lib/auth/permissions";
 import { api } from "@/hooks/use-shop";
@@ -34,9 +34,11 @@ const NAV: { group: string; items: { href: string; label: string; icon: typeof A
     { href: "/admin/homepage", label: "Homepage", icon: LayoutTemplate, perm: "content.manage" },
     { href: "/admin/appearance", label: "Appearance", icon: Palette, perm: "content.manage" },
     { href: "/admin/stickmen", label: "Living World", icon: PersonStanding, perm: "content.manage" },
+    { href: "/admin/telegram", label: "Telegram", icon: Send, perm: "analytics.view" },
   ] },
   { group: "System", items: [
     { href: "/admin/integrations", label: "Integrations", icon: PlugZap, perm: "integrations.manage" },
+    { href: "/admin/health", label: "Health", icon: HeartPulse, perm: "integrations.manage" },
     { href: "/admin/logs", label: "Audit log", icon: ScrollText, perm: "logs.view" },
     { href: "/admin/settings", label: "Settings", icon: Settings, perm: "analytics.view" },
   ] },

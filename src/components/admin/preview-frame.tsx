@@ -1,12 +1,21 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Monitor, Smartphone, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Live storefront preview rendering the saved draft (`?preview=draft`, admin-only on the server). */
 export function PreviewFrame({ nonce, hasDraft }: { nonce: number; hasDraft: boolean }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const src = `/?preview=draft&n=${nonce}`;
+  const [ready, setReady] = useState(false);
+  const src = `/?n=${nonce}`;
+
+  // Turn on the admin-only draft-preview cookie while the editor is open; turn it off on leave.
+  useEffect(() => {
+    fetch("/api/admin/preview", { method: "POST" }).finally(() => setReady(true));
+    return () => {
+      void fetch("/api/admin/preview", { method: "DELETE", keepalive: true });
+    };
+  }, []);
   return (
     <div className="rounded-2xl border border-line bg-bg-2 p-3">
       <div className="mb-2 flex items-center gap-2">
@@ -19,7 +28,9 @@ export function PreviewFrame({ nonce, hasDraft }: { nonce: number; hasDraft: boo
       </div>
       <div className="flex justify-center overflow-hidden rounded-xl border border-line bg-bg">
         <div className={cn("origin-top", device === "desktop" ? "h-[560px] w-full" : "h-[640px] w-[375px]")}>
-          {device === "desktop" ? (
+          {!ready ? (
+            <div className="skeleton h-full w-full" />
+          ) : device === "desktop" ? (
             <div className="relative h-full w-full overflow-hidden">
               <iframe key={`d${nonce}`} src={src} title="Storefront preview" className="absolute left-0 top-0 h-[200%] w-[200%] origin-top-left scale-50 border-0" />
             </div>

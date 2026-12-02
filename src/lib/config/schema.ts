@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_TELEGRAM, TelegramConfigSchema } from "../telegram/config";
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a 6-digit hex colour");
 
@@ -127,6 +128,7 @@ export const CONFIG_SCHEMAS = {
   homepage: HomepageSchema,
   footer: FooterSchema,
   rates: RatesSchema,
+  telegram: TelegramConfigSchema,
 } as const;
 export type ConfigKey = keyof typeof CONFIG_SCHEMAS;
 export const CONFIG_DEFAULTS = {
@@ -134,4 +136,5 @@ export const CONFIG_DEFAULTS = {
   homepage: DEFAULT_HOMEPAGE,
   footer: DEFAULT_FOOTER,
   rates: DEFAULT_RATES,
+  telegram: DEFAULT_TELEGRAM,
 };

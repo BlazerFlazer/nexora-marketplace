@@ -8,7 +8,10 @@ import { ACHIEVEMENTS } from "../src/lib/xp";
 import { quote } from "../src/lib/pricing";
 
 const db = new PrismaClient();
-const DEV_PASSWORD = "Nexora!Control2026#X7";
+import { createHash } from "node:crypto";
+// SHA-256 of the documented local-demo password (the plaintext is not kept in the repository).
+const DEV_PASSWORD_SHA256 = "41c075792ca95d8f9bc25db96bdedd870b7b3f76aa10c7751ec517939ac85e09";
+const isDevPassword = (pw: string) => createHash("sha256").update(pw).digest("hex") === DEV_PASSWORD_SHA256;
 
 async function roles() {
   for (const [key, label] of Object.entries(PERMISSIONS)) {
@@ -32,7 +35,7 @@ async function admin() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@nexora.demo").toLowerCase();
   const password = process.env.ADMIN_INITIAL_PASSWORD;
   if (!password) throw new Error("ADMIN_INITIAL_PASSWORD is not set — refusing to create an administrator without one.");
-  if (process.env.NODE_ENV === "production" && password === DEV_PASSWORD)
+  if (process.env.NODE_ENV === "production" && isDevPassword(password))
     throw new Error("The documented development password cannot be used in production. Set a unique ADMIN_INITIAL_PASSWORD.");
   const role = await db.role.findUniqueOrThrow({ where: { key: "SUPER_ADMIN" } });
   const existing = await db.user.findUnique({ where: { email } });
